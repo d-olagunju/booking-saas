@@ -1,0 +1,321 @@
+'use client'
+import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+
+type Service = { id: string; name: string; price: number; duration_minutes: number }
+type Booking = { 
+  id: string; 
+  customer_name: string; 
+  customer_phone: string; 
+  booking_date: string; 
+  booking_time: string; 
+  status: string;
+  services: { name: string; price: number }
+}
+
+export default function Dashboard() {
+  const router = useRouter()
+  const [businessId, setBusinessId] = useState<string | null>(null)
+  const [businessName, setBusinessName] = useState('')
+  const [businessSlug, setBusinessSlug] = useState('')
+  const [isTelegramConnected, setIsTelegramConnected] = useState(false)
+  
+  const [services, setServices] = useState<Service[]>([])
+  const [bookings, setBookings] = useState<Booking[]>([])
+  const [loading, setLoading] = useState(true)
+  
+  const [name, setName] = useState('')
+  const [price, setPrice] = useState('')
+  const [duration, setDuration] = useState('')
+  const [isAdding, setIsAdding] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    const id = localStorage.getItem('business_id')
+    const bName = localStorage.getItem('business_name')
+    const bSlug = localStorage.getItem('business_slug')
+
+    if (!id || !bSlug) {
+      router.push('/login')
+      return
+    }
+
+    setBusinessId(id)
+    setBusinessName(bName || '')
+    setBusinessSlug(bSlug)
+    
+    fetchServices(id)
+    fetchBookings(id)
+    checkTelegramStatus(id)
+  }, [router])
+
+  async function checkTelegramStatus(id: string) {
+    const { supabase } = await import('@/lib/supabase')
+    const { data } = await supabase.from('businesses').select('telegram_chat_id').eq('id', id).single()
+    if (data?.telegram_chat_id) setIsTelegramConnected(true)
+  }
+
+  async function fetchServices(id: string) {
+    try {
+      const res = await fetch('/api/services', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get', businessId: id })
+      })
+      const data = await res.json()
+      if (data.success) setServices(data.services)
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function fetchBookings(id: string) {
+    try {
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get', businessId: id })
+      })
+      const data = await res.json()
+      if (data.success) setBookings(data.bookings)
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  async function handleAddService(e: React.FormEvent) {
+    e.preventDefault()
+    if (!businessId) return
+    setIsAdding(true)
+
+    const res = await fetch('/api/services', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        action: 'add', 
+        businessId,
+        serviceData: { name, price: Number(price), duration: Number(duration) }
+      })
+    })
+    const data = await res.json()
+
+    if (data.success) {
+      setName(''); setPrice(''); setDuration('')
+      fetchServices(businessId)
+    } else {
+      alert(data.error)
+    }
+    setIsAdding(false)
+  }
+
+  async function updateBookingStatus(bookingId: string, newStatus: string) {
+    if (!businessId) return
+    setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b))
+    await fetch('/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'update_status', bookingId, status: newStatus })
+    })
+  }
+
+  function copyLink() {
+    const url = `${window.location.origin}/b/${businessSlug}`
+    navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  function handleLogout() {
+    localStorage.removeItem('business_id')
+    localStorage.removeItem('business_name')
+    localStorage.removeItem('business_slug')
+    router.push('/login')
+  }
+
+  if (loading) return <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center">Loading...</div>
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] text-white">
+      
+      <nav className="border-b border-zinc-800 bg-[#111111] px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-xl">R</div>
+          <span className="font-bold text-xl tracking-tight hidden sm:block">RealBookings</span>
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-zinc-400">Logged in as <strong className="text-white">{businessName}</strong></span>
+          <button onClick={handleLogout} className="text-sm bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg transition-colors">Log out</button>
+        </div>
+      </nav>
+
+      <div className="max-w-6xl mx-auto p-6 md:p-10">
+        
+        <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-6 md:p-8 mb-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div>
+            <h2 className="text-xl font-bold text-indigo-400 mb-1">Your Public Booking Link</h2>
+            <p className="text-zinc-400 text-sm">Share this link so customers can book.</p>
+          </div>
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="bg-[#0a0a0a] border border-zinc-700 px-4 py-3 rounded-lg text-sm text-zinc-300 font-mono flex-1 md:flex-none truncate">
+              realbookings.com/b/{businessSlug}
+            </div>
+            <button onClick={copyLink} className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-3 rounded-lg transition-colors whitespace-nowrap">
+              {copied ? 'Copied!' : 'Copy Link'}
+            </button>
+          </div>
+        </div>
+
+        {/* BOOKINGS SECTION */}
+        <div className="mb-12">
+          <h2 className="text-xl font-bold mb-4">Recent Bookings</h2>
+          <div className="bg-[#111111] border border-zinc-800 rounded-2xl overflow-hidden shadow-xl overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[800px]">
+              <thead className="bg-[#0d1117] border-b border-zinc-800">
+                <tr>
+                  <th className="p-4 font-semibold text-zinc-400 text-sm">Date & Time</th>
+                  <th className="p-4 font-semibold text-zinc-400 text-sm">Customer</th>
+                  <th className="p-4 font-semibold text-zinc-400 text-sm">Service</th>
+                  <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Status</th>
+                  <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bookings.length === 0 ? (
+                  <tr><td colSpan={5} className="p-8 text-center text-zinc-500">No bookings yet. Share your link to get started!</td></tr>
+                ) : (
+                  bookings.map(booking => (
+                    <tr key={booking.id} className="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
+                      <td className="p-4">
+                        <p className="font-bold text-white">{booking.booking_date}</p>
+                        <p className="text-sm text-zinc-400">{booking.booking_time}</p>
+                      </td>
+                      <td className="p-4">
+                        <p className="font-bold text-white">{booking.customer_name}</p>
+                        <p className="text-sm text-zinc-400">{booking.customer_phone}</p>
+                      </td>
+                      <td className="p-4">
+                        <p className="font-medium text-zinc-200">{booking.services?.name}</p>
+                        <p className="text-sm text-emerald-400">₦{booking.services?.price?.toLocaleString()}</p>
+                      </td>
+                      <td className="p-4 text-center">
+                        <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${
+                          booking.status === 'completed' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 
+                          booking.status === 'confirmed' ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' :
+                          booking.status === 'cancelled' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 
+                          'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                        }`}>
+                          {booking.status}
+                        </span>
+                      </td>
+                      <td className="p-4 text-center">
+                        {booking.status === 'pending' && (
+                          <div className="flex justify-center gap-2">
+                            <button onClick={() => updateBookingStatus(booking.id, 'confirmed')} className="text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded hover:bg-emerald-500 hover:text-white transition-colors font-bold">Accept</button>
+                            <button onClick={() => updateBookingStatus(booking.id, 'cancelled')} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">Reject</button>
+                          </div>
+                        )}
+                        {booking.status === 'confirmed' && (
+                          <div className="flex justify-center gap-2">
+                            <button onClick={() => updateBookingStatus(booking.id, 'completed')} className="text-xs bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1 rounded hover:bg-indigo-500 hover:text-white transition-colors font-bold">Complete</button>
+                            <button onClick={() => updateBookingStatus(booking.id, 'cancelled')} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">Cancel</button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* SERVICES SECTION */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+          
+          <div className="lg:col-span-1">
+            <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 sticky top-24">
+              <h2 className="text-lg font-bold mb-4">Add a Service</h2>
+              <form onSubmit={handleAddService} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Service Name</label>
+                  <input required type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="e.g. Standard Haircut" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Price (₦)</label>
+                  <input required type="number" value={price} onChange={e => setPrice(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="5000" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Duration (mins)</label>
+                  <input required type="number" value={duration} onChange={e => setDuration(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="30" />
+                </div>
+                <button disabled={isAdding} type="submit" className="w-full bg-white text-black font-bold py-3 rounded-lg hover:bg-zinc-200 transition-colors mt-2">
+                  {isAdding ? 'Adding...' : 'Add Service'}
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <h2 className="text-lg font-bold mb-4">Your Services</h2>
+            <div className="bg-[#111111] border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-[#0d1117] border-b border-zinc-800">
+                  <tr>
+                    <th className="p-4 font-semibold text-zinc-400 text-sm">Service Name</th>
+                    <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Duration</th>
+                    <th className="p-4 font-semibold text-zinc-400 text-sm text-right">Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {services.length === 0 ? (
+                    <tr><td colSpan={3} className="p-8 text-center text-zinc-500">No services added yet. Add one on the left!</td></tr>
+                  ) : (
+                    services.map(service => (
+                      <tr key={service.id} className="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
+                        <td className="p-4 font-medium text-white">{service.name}</td>
+                        <td className="p-4 text-center text-zinc-400 text-sm">{service.duration_minutes} mins</td>
+                        <td className="p-4 text-right text-indigo-400 font-bold">₦{service.price.toLocaleString()}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* SETTINGS SECTION */}
+        <div>
+          <h2 className="text-xl font-bold mb-4">Notifications Settings</h2>
+          <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 md:p-8 shadow-xl">
+            <div className="max-w-2xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div>
+                <h3 className="text-lg font-bold text-white mb-2">Telegram Alerts</h3>
+                <p className="text-zinc-400 text-sm">
+                  Get instant notifications on your phone when a customer books.
+                </p>
+              </div>
+              
+              {isTelegramConnected ? (
+                <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-6 py-3 rounded-xl font-bold flex items-center gap-2">
+                  <span className="text-xl">✓</span> Telegram Connected
+                </div>
+              ) : (
+                <a 
+                  href={`https://t.me/${process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME}?start=${businessId}`}
+                  target="_blank"
+                  className="bg-[#229ED9] hover:bg-[#1d8dc2] text-white font-bold px-6 py-3 rounded-xl transition-colors whitespace-nowrap text-center"
+                >
+                  Connect Telegram
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  )
+}
