@@ -24,10 +24,13 @@ export default function Dashboard() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   
+  // Form state
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [duration, setDuration] = useState('')
-  const [isAdding, setIsAdding] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
+  
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -85,29 +88,48 @@ export default function Dashboard() {
     }
   }
 
-  async function handleAddService(e: React.FormEvent) {
+  async function handleServiceSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!businessId) return
-    setIsAdding(true)
+    setIsSubmitting(true)
 
+    const action = editingServiceId ? 'update' : 'add'
+    
     const res = await fetch('/api/services', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
-        action: 'add', 
+        action, 
         businessId,
+        serviceId: editingServiceId,
         serviceData: { name, price: Number(price), duration: Number(duration) }
       })
     })
     const data = await res.json()
 
     if (data.success) {
-      setName(''); setPrice(''); setDuration('')
+      resetForm()
       fetchServices(businessId)
     } else {
       alert(data.error)
     }
-    setIsAdding(false)
+    setIsSubmitting(false)
+  }
+
+  function startEditing(service: Service) {
+    setEditingServiceId(service.id)
+    setName(service.name)
+    setPrice(service.price.toString())
+    setDuration(service.duration_minutes.toString())
+    // Scroll to top of the form
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function resetForm() {
+    setEditingServiceId(null)
+    setName('')
+    setPrice('')
+    setDuration('')
   }
 
   async function handleDeleteService(serviceId: string) {
@@ -121,11 +143,8 @@ export default function Dashboard() {
     })
     const data = await res.json()
 
-    if (data.success) {
-      fetchServices(businessId)
-    } else {
-      alert(data.error)
-    }
+    if (data.success) fetchServices(businessId)
+    else alert(data.error)
   }
 
   async function updateBookingStatus(bookingId: string, newStatus: string) {
@@ -154,7 +173,6 @@ export default function Dashboard() {
 
   if (loading) return <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center">Loading...</div>
 
-  // Filter today's confirmed bookings for the reminder widget
   const todayStr = new Date().toISOString().split('T')[0]
   const todaysReminders = bookings.filter(b => b.status === 'confirmed' && b.booking_date === todayStr)
 
@@ -276,8 +294,8 @@ export default function Dashboard() {
           
           <div className="lg:col-span-1">
             <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 sticky top-24">
-              <h2 className="text-lg font-bold mb-4">Add a Service</h2>
-              <form onSubmit={handleAddService} className="space-y-4">
+              <h2 className="text-lg font-bold mb-4">{editingServiceId ? 'Edit Service' : 'Add a Service'}</h2>
+              <form onSubmit={handleServiceSubmit} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Service Name</label>
                   <input required type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="e.g. Standard Haircut" />
@@ -290,9 +308,17 @@ export default function Dashboard() {
                   <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Duration (mins)</label>
                   <input required type="number" value={duration} onChange={e => setDuration(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="30" />
                 </div>
-                <button disabled={isAdding} type="submit" className="w-full bg-white text-black font-bold py-3 rounded-lg hover:bg-zinc-200 transition-colors mt-2">
-                  {isAdding ? 'Adding...' : 'Add Service'}
-                </button>
+                
+                <div className="flex gap-2 mt-2">
+                  <button disabled={isSubmitting} type="submit" className="flex-1 bg-white text-black font-bold py-3 rounded-lg hover:bg-zinc-200 transition-colors">
+                    {isSubmitting ? 'Saving...' : (editingServiceId ? 'Save Changes' : 'Add Service')}
+                  </button>
+                  {editingServiceId && (
+                    <button type="button" onClick={resetForm} className="bg-zinc-800 text-white font-bold py-3 px-4 rounded-lg hover:bg-zinc-700 transition-colors">
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             </div>
           </div>
@@ -306,7 +332,7 @@ export default function Dashboard() {
                     <th className="p-4 font-semibold text-zinc-400 text-sm">Service Name</th>
                     <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Duration</th>
                     <th className="p-4 font-semibold text-zinc-400 text-sm text-right">Price</th>
-                    <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Action</th>
+                    <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -319,9 +345,14 @@ export default function Dashboard() {
                         <td className="p-4 text-center text-zinc-400 text-sm">{service.duration_minutes} mins</td>
                         <td className="p-4 text-right text-indigo-400 font-bold">₦{service.price.toLocaleString()}</td>
                         <td className="p-4 text-center">
-                          <button onClick={() => handleDeleteService(service.id)} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">
-                            Delete
-                          </button>
+                          <div className="flex justify-center gap-2">
+                            <button onClick={() => startEditing(service)} className="text-xs bg-zinc-800 text-zinc-300 border border-zinc-700 px-3 py-1 rounded hover:bg-zinc-700 hover:text-white transition-colors font-bold">
+                              Edit
+                            </button>
+                            <button onClick={() => handleDeleteService(service.id)} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))

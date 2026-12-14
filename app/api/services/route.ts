@@ -37,6 +37,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true })
     }
 
+    // UPDATE EXISTING SERVICE
+    if (action === 'update') {
+      const { error } = await supabaseAdmin
+        .from('services')
+        .update({
+          name: serviceData.name,
+          price: serviceData.price,
+          duration_minutes: serviceData.duration
+        })
+        .eq('id', serviceId)
+
+      if (error) throw error
+      return NextResponse.json({ success: true })
+    }
+
     // DELETE SERVICE
     if (action === 'delete') {
       const { error } = await supabaseAdmin
