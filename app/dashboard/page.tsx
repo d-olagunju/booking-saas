@@ -110,6 +110,24 @@ export default function Dashboard() {
     setIsAdding(false)
   }
 
+  async function handleDeleteService(serviceId: string) {
+    if (!confirm("Are you sure you want to delete this service? This cannot be undone.")) return
+    if (!businessId) return
+
+    const res = await fetch('/api/services', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', businessId, serviceId })
+    })
+    const data = await res.json()
+
+    if (data.success) {
+      fetchServices(businessId)
+    } else {
+      alert(data.error)
+    }
+  }
+
   async function updateBookingStatus(bookingId: string, newStatus: string) {
     if (!businessId) return
     setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b))
@@ -136,6 +154,10 @@ export default function Dashboard() {
 
   if (loading) return <div className="min-h-screen bg-[#0a0a0a] text-white flex items-center justify-center">Loading...</div>
 
+  // Filter today's confirmed bookings for the reminder widget
+  const todayStr = new Date().toISOString().split('T')[0]
+  const todaysReminders = bookings.filter(b => b.status === 'confirmed' && b.booking_date === todayStr)
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
       
@@ -152,6 +174,24 @@ export default function Dashboard() {
 
       <div className="max-w-6xl mx-auto p-6 md:p-10">
         
+        {/* REMINDERS WIDGET */}
+        {todaysReminders.length > 0 && (
+          <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-6 md:p-8 mb-10 shadow-lg">
+            <h2 className="text-xl font-bold text-amber-400 mb-4 flex items-center gap-2">
+              🔔 Today's Schedule ({todaysReminders.length})
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {todaysReminders.map(b => (
+                <div key={b.id} className="bg-[#111111] border border-amber-500/30 p-4 rounded-xl">
+                  <p className="font-bold text-white mb-1">{b.booking_time} - {b.customer_name}</p>
+                  <p className="text-sm text-zinc-400">{b.services?.name}</p>
+                  <p className="text-sm text-amber-400 mt-2">{b.customer_phone}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="bg-indigo-500/10 border border-indigo-500/20 rounded-2xl p-6 md:p-8 mb-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
             <h2 className="text-xl font-bold text-indigo-400 mb-1">Your Public Booking Link</h2>
@@ -266,17 +306,23 @@ export default function Dashboard() {
                     <th className="p-4 font-semibold text-zinc-400 text-sm">Service Name</th>
                     <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Duration</th>
                     <th className="p-4 font-semibold text-zinc-400 text-sm text-right">Price</th>
+                    <th className="p-4 font-semibold text-zinc-400 text-sm text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {services.length === 0 ? (
-                    <tr><td colSpan={3} className="p-8 text-center text-zinc-500">No services added yet. Add one on the left!</td></tr>
+                    <tr><td colSpan={4} className="p-8 text-center text-zinc-500">No services added yet. Add one on the left!</td></tr>
                   ) : (
                     services.map(service => (
                       <tr key={service.id} className="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
                         <td className="p-4 font-medium text-white">{service.name}</td>
                         <td className="p-4 text-center text-zinc-400 text-sm">{service.duration_minutes} mins</td>
                         <td className="p-4 text-right text-indigo-400 font-bold">₦{service.price.toLocaleString()}</td>
+                        <td className="p-4 text-center">
+                          <button onClick={() => handleDeleteService(service.id)} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">
+                            Delete
+                          </button>
+                        </td>
                       </tr>
                     ))
                   )}

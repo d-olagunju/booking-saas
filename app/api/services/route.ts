@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 
 export async function POST(req: Request) {
   try {
-    const { action, businessId, serviceData } = await req.json()
+    const { action, businessId, serviceData, serviceId } = await req.json()
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,6 +32,17 @@ export async function POST(req: Request) {
           price: serviceData.price,
           duration_minutes: serviceData.duration
         })
+
+      if (error) throw error
+      return NextResponse.json({ success: true })
+    }
+
+    // DELETE SERVICE
+    if (action === 'delete') {
+      const { error } = await supabaseAdmin
+        .from('services')
+        .delete()
+        .eq('id', serviceId)
 
       if (error) throw error
       return NextResponse.json({ success: true })

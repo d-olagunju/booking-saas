@@ -25,12 +25,30 @@ export async function POST(req: Request) {
 
     // UPDATE STATUS
     if (action === 'update_status') {
-      const { error } = await supabaseAdmin
+      const { data: updatedBooking, error } = await supabaseAdmin
         .from('bookings')
         .update({ status })
         .eq('id', bookingId)
+        .select('*, services(name), businesses(telegram_chat_id)')
+        .single()
 
       if (error) throw error
+
+      // Send a Telegram reminder to the owner when they ACCEPT a booking
+      if (status === 'confirmed' && updatedBooking?.businesses?.telegram_chat_id && process.env.TELEGRAM_BOT_TOKEN) {
+        const message = `✅ *Appointment Accepted!*\n\n📅 *Date:* ${updatedBooking.booking_date}\n⏰ *Time:* ${updatedBooking.booking_time}\n👤 *Customer:* ${updatedBooking.customer_name}\n✂️ *Service:* ${updatedBooking.services.name}`
+
+        await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: updatedBooking.businesses.telegram_chat_id,
+            text: message,
+            parse_mode: 'Markdown'
+          })
+        }).catch(err => console.log("Telegram error", err))
+      }
+
       return NextResponse.json({ success: true })
     }
 
