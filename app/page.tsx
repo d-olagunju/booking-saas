@@ -35,9 +35,9 @@ export default function LandingPage() {
             <Link href="/signup" className="w-full sm:w-auto bg-indigo-600 text-white font-bold py-4 px-8 rounded-xl hover:bg-indigo-500 transition-all shadow-[0_0_20px_rgba(99,102,241,0.3)]">
               Create Your Booking Page
             </Link>
-            <a href="https://booking-system-nu.vercel.app" target="_blank" className="w-full sm:w-auto bg-zinc-900 border border-zinc-700 text-white font-bold py-4 px-8 rounded-xl hover:bg-zinc-800 transition-all">
+            <Link href="/b/demo-shop" className="w-full sm:w-auto bg-zinc-900 border border-zinc-700 text-white font-bold py-4 px-8 rounded-xl hover:bg-zinc-800 transition-all">
               View Live Demo
-            </a>
+            </Link>
           </div>
           <p className="mt-4 text-xs text-zinc-500">No credit card required. Setup takes 2 minutes.</p>
         </div>
@@ -60,12 +60,12 @@ export default function LandingPage() {
             <div className="bg-[#161b22] p-8 rounded-2xl border border-zinc-800">
               <div className="w-12 h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-2xl mb-6">⚡</div>
               <h3 className="text-xl font-bold mb-3">Instant Notifications</h3>
-              <p className="text-zinc-400 text-sm leading-relaxed">Connect your Telegram account. The moment a customer books, you get a notification on your phone.</p>
+              <p className="text-zinc-400 text-sm leading-relaxed">Connect your Telegram account in one click. The moment a customer books, you get a notification on your phone.</p>
             </div>
             <div className="bg-[#161b22] p-8 rounded-2xl border border-zinc-800">
               <div className="w-12 h-12 bg-indigo-500/20 rounded-xl flex items-center justify-center text-2xl mb-6">📊</div>
               <h3 className="text-xl font-bold mb-3">Admin Dashboard</h3>
-              <p className="text-zinc-400 text-sm leading-relaxed">Easily track pending appointments, mark bookings as completed, and manage your daily schedule.</p>
+              <p className="text-zinc-400 text-sm leading-relaxed">Accept or reject booking requests, manage your services, and see Today's Schedule reminders at a glance.</p>
             </div>
           </div>
         </div>
