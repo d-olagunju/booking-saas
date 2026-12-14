@@ -24,14 +24,19 @@ export default function Dashboard() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   
-  // Form state
+  // Add service form state
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [duration, setDuration] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
-  
+  const [isAdding, setIsAdding] = useState(false)
   const [copied, setCopied] = useState(false)
+
+  // Edit Service Modal state
+  const [editingService, setEditingService] = useState<Service | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPrice, setEditPrice] = useState('')
+  const [editDuration, setEditDuration] = useState('')
+  const [isUpdating, setIsUpdating] = useState(false)
 
   useEffect(() => {
     const id = localStorage.getItem('business_id')
@@ -88,48 +93,66 @@ export default function Dashboard() {
     }
   }
 
-  async function handleServiceSubmit(e: React.FormEvent) {
+  async function handleAddService(e: React.FormEvent) {
     e.preventDefault()
     if (!businessId) return
-    setIsSubmitting(true)
+    setIsAdding(true)
 
-    const action = editingServiceId ? 'update' : 'add'
-    
     const res = await fetch('/api/services', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
-        action, 
+        action: 'add', 
         businessId,
-        serviceId: editingServiceId,
         serviceData: { name, price: Number(price), duration: Number(duration) }
       })
     })
     const data = await res.json()
 
     if (data.success) {
-      resetForm()
+      setName(''); setPrice(''); setDuration('')
       fetchServices(businessId)
     } else {
       alert(data.error)
     }
-    setIsSubmitting(false)
+    setIsAdding(false)
   }
 
-  function startEditing(service: Service) {
-    setEditingServiceId(service.id)
-    setName(service.name)
-    setPrice(service.price.toString())
-    setDuration(service.duration_minutes.toString())
-    // Scroll to top of the form
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+  function openEditModal(service: Service) {
+    setEditingService(service)
+    setEditName(service.name)
+    setEditPrice(service.price.toString())
+    setEditDuration(service.duration_minutes.toString())
   }
 
-  function resetForm() {
-    setEditingServiceId(null)
-    setName('')
-    setPrice('')
-    setDuration('')
+  function closeEditModal() {
+    setEditingService(null)
+  }
+
+  async function handleUpdateService(e: React.FormEvent) {
+    e.preventDefault()
+    if (!businessId || !editingService) return
+    setIsUpdating(true)
+
+    const res = await fetch('/api/services', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ 
+        action: 'update', 
+        businessId,
+        serviceId: editingService.id,
+        serviceData: { name: editName, price: Number(editPrice), duration: Number(editDuration) }
+      })
+    })
+    const data = await res.json()
+
+    if (data.success) {
+      closeEditModal()
+      fetchServices(businessId)
+    } else {
+      alert(data.error)
+    }
+    setIsUpdating(false)
   }
 
   async function handleDeleteService(serviceId: string) {
@@ -179,7 +202,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
       
-      <nav className="border-b border-zinc-800 bg-[#111111] px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+      <nav className="border-b border-zinc-800 bg-[#111111] px-6 py-4 flex justify-between items-center sticky top-0 z-40">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center font-bold text-xl">R</div>
           <span className="font-bold text-xl tracking-tight hidden sm:block">RealBookings</span>
@@ -294,8 +317,8 @@ export default function Dashboard() {
           
           <div className="lg:col-span-1">
             <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 sticky top-24">
-              <h2 className="text-lg font-bold mb-4">{editingServiceId ? 'Edit Service' : 'Add a Service'}</h2>
-              <form onSubmit={handleServiceSubmit} className="space-y-4">
+              <h2 className="text-lg font-bold mb-4">Add a Service</h2>
+              <form onSubmit={handleAddService} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Service Name</label>
                   <input required type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="e.g. Standard Haircut" />
@@ -308,17 +331,9 @@ export default function Dashboard() {
                   <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Duration (mins)</label>
                   <input required type="number" value={duration} onChange={e => setDuration(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-2.5 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" placeholder="30" />
                 </div>
-                
-                <div className="flex gap-2 mt-2">
-                  <button disabled={isSubmitting} type="submit" className="flex-1 bg-white text-black font-bold py-3 rounded-lg hover:bg-zinc-200 transition-colors">
-                    {isSubmitting ? 'Saving...' : (editingServiceId ? 'Save Changes' : 'Add Service')}
-                  </button>
-                  {editingServiceId && (
-                    <button type="button" onClick={resetForm} className="bg-zinc-800 text-white font-bold py-3 px-4 rounded-lg hover:bg-zinc-700 transition-colors">
-                      Cancel
-                    </button>
-                  )}
-                </div>
+                <button disabled={isAdding} type="submit" className="w-full bg-white text-black font-bold py-3 rounded-lg hover:bg-zinc-200 transition-colors mt-2">
+                  {isAdding ? 'Adding...' : 'Add Service'}
+                </button>
               </form>
             </div>
           </div>
@@ -346,7 +361,7 @@ export default function Dashboard() {
                         <td className="p-4 text-right text-indigo-400 font-bold">₦{service.price.toLocaleString()}</td>
                         <td className="p-4 text-center">
                           <div className="flex justify-center gap-2">
-                            <button onClick={() => startEditing(service)} className="text-xs bg-zinc-800 text-zinc-300 border border-zinc-700 px-3 py-1 rounded hover:bg-zinc-700 hover:text-white transition-colors font-bold">
+                            <button onClick={() => openEditModal(service)} className="text-xs bg-zinc-800 text-zinc-300 border border-zinc-700 px-3 py-1 rounded hover:bg-zinc-700 hover:text-white transition-colors font-bold">
                               Edit
                             </button>
                             <button onClick={() => handleDeleteService(service.id)} className="text-xs bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1 rounded hover:bg-rose-500 hover:text-white transition-colors font-bold">
@@ -393,6 +408,39 @@ export default function Dashboard() {
         </div>
 
       </div>
+
+      {/* EDIT SERVICE MODAL */}
+      {editingService && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[#111111] border border-zinc-700 rounded-2xl p-6 md:p-8 w-full max-w-md shadow-2xl">
+            <h2 className="text-xl font-bold text-white mb-6">Edit Service</h2>
+            <form onSubmit={handleUpdateService} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Service Name</label>
+                <input required type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Price (₦)</label>
+                <input required type="number" value={editPrice} onChange={e => setEditPrice(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-zinc-400 mb-1 uppercase tracking-wide">Duration (mins)</label>
+                <input required type="number" value={editDuration} onChange={e => setEditDuration(e.target.value)} className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm" />
+              </div>
+
+              <div className="flex gap-3 pt-4">
+                <button disabled={isUpdating} type="submit" className="flex-1 bg-indigo-600 text-white font-bold py-3 rounded-lg hover:bg-indigo-500 transition-colors">
+                  {isUpdating ? 'Saving...' : 'Save Changes'}
+                </button>
+                <button type="button" onClick={closeEditModal} className="flex-1 bg-zinc-800 text-white font-bold py-3 rounded-lg hover:bg-zinc-700 transition-colors">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
