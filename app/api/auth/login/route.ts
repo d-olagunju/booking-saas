@@ -4,7 +4,8 @@ import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
 import { signBusinessId } from '@/lib/auth'
 
-const hashPassword = (password: string) => crypto.createHash('sha256').update(password).digest('hex')
+const hashPassword = (password: string) =>
+  crypto.createHash('sha256').update(password).digest('hex')
 
 export async function POST(req: Request) {
   try {
@@ -22,11 +23,22 @@ export async function POST(req: Request) {
       .single()
 
     if (error || !business) {
-      return NextResponse.json({ success: false, error: "Invalid email or password." })
+      return NextResponse.json(
+        { success: false, error: 'Invalid email or password.' }
+      )
     }
 
     if (business.password_hash !== hashPassword(password)) {
-      return NextResponse.json({ success: false, error: "Invalid email or password." })
+      return NextResponse.json(
+        { success: false, error: 'Invalid email or password.' }
+      )
+    }
+
+    if (business.status && business.status !== 'active') {
+      return NextResponse.json(
+        { success: false, error: 'This business account is suspended.' },
+        { status: 403 }
+      )
     }
 
     const cookieStore = await cookies()
@@ -38,7 +50,10 @@ export async function POST(req: Request) {
       maxAge: 60 * 60 * 24 * 30,
     })
 
-    return NextResponse.json({ success: true, business: { id: business.id, name: business.name } })
+    return NextResponse.json({
+      success: true,
+      business: { id: business.id, name: business.name },
+    })
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message })
   }

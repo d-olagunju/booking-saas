@@ -20,7 +20,7 @@ export async function GET() {
 
     const { data: business, error } = await supabaseAdmin
       .from('businesses')
-      .select('id, name, slug, telegram_chat_id')
+      .select('id, name, slug, telegram_chat_id, status')
       .eq('id', businessId)
       .single()
 
@@ -28,8 +28,18 @@ export async function GET() {
       return NextResponse.json({ success: false }, { status: 401 })
     }
 
+    if (business.status !== 'active') {
+      return NextResponse.json(
+        { success: false, error: 'Account suspended' },
+        { status: 403 }
+      )
+    }
+
     return NextResponse.json({ success: true, business })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500 }
+    )
   }
 }

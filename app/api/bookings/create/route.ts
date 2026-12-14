@@ -3,14 +3,50 @@ import { createClient } from '@supabase/supabase-js'
 
 export async function POST(req: Request) {
   try {
-    const { businessId, serviceId, name, phone, date, time, serviceName } = await req.json()
+    const { businessId, serviceId, name, phone, date, time, serviceName } =
+      await req.json()
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
 
-    // 1. Create the booking
+    // Validate business is active
+    const { data: business } = await supabaseAdmin
+      .from('businesses')
+      .select('telegram_chat_id, name, status')
+      .eq('id', businessId)
+      .single()
+
+    if (!business) {
+      return NextResponse.json(
+        { success: false, error: 'Business not found' },
+        { status: 404 }
+      )
+    }
+
+    if (business.status !== 'active') {
+      return NextResponse.json(
+        { success: false, error: 'This business is currently unavailable.' },
+        { status: 403 }
+      )
+    }
+
+    // Validate service belongs to this business
+    const { data: service } = await supabaseAdmin
+      .from('services')
+      .select('id, name')
+      .eq('id', serviceId)
+      .eq('business_id', businessId)
+      .single()
+
+    if (!service) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid service.' },
+        { status: 400 }
+      )
+    }
+
     const { data: booking, error } = await supabaseAdmin
       .from('bookings')
       .insert({
@@ -26,30 +62,28 @@ export async function POST(req: Request) {
 
     if (error) throw error
 
-    // 2. Get the business details to check for a Telegram Chat ID
-    const { data: business } = await supabaseAdmin
-      .from('businesses')
-      .select('telegram_chat_id, name')
-      .eq('id', businessId)
-      .single()
+    if (business.telegram_chat_id && process.env.TELEGRAM_BOT_TOKEN) {
+      const message = `📅 *New Booking Request!*\n\n👤 *Name:* ${name}\n📞 *Phone:* ${phone}\n✂️ *Service:* ${service.name || serviceName}\n⏰ *Time:* ${date} at ${time}`
 
-    // 3. Send Telegram notification if they have it set up
-    if (business?.telegram_chat_id && process.env.TELEGRAM_BOT_TOKEN) {
-      const message = `📅 *New Booking Request!*\n\n👤 *Name:* ${name}\n📞 *Phone:* ${phone}\n✂️ *Service:* ${serviceName}\n⏰ *Time:* ${date} at ${time}`
-
-      await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: business.telegram_chat_id,
-          text: message,
-          parse_mode: 'Markdown'
-        })
-      }).catch(err => console.log("Telegram error", err))
+      await fetch(
+        `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: business.telegram_chat_id,
+            text: message,
+            parse_mode: 'Markdown',
+          }),
+        }
+      ).catch((err) => console.log('Telegram error', err))
     }
 
     return NextResponse.json({ success: true, bookingId: booking.id })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message })
+    return NextResponse.json(
+      { success: false, error: err.message },
+      { status: 500 }
+    )
   }
 }
