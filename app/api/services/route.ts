@@ -9,15 +9,26 @@ export async function POST(req: Request) {
     const businessId = verifyBusinessToken(cookieStore.get('business_session')?.value)
 
     if (!businessId) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
     }
-
-    const { action, serviceData, serviceId } = await req.json()
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
+
+    // HARDENED: re-check status on every request
+    const { data: business } = await supabaseAdmin
+      .from('businesses')
+      .select('status')
+      .eq('id', businessId)
+      .single()
+
+    if (!business || business.status !== 'active') {
+      return NextResponse.json({ success: false, error: 'Account suspended' }, { status: 403 })
+    }
+
+    const { action, serviceData, serviceId } = await req.json()
 
     if (action === 'get') {
       const { data, error } = await supabaseAdmin
@@ -31,14 +42,12 @@ export async function POST(req: Request) {
     }
 
     if (action === 'add') {
-      const { error } = await supabaseAdmin
-        .from('services')
-        .insert({
-          business_id: businessId,
-          name: serviceData.name,
-          price: serviceData.price,
-          duration_minutes: serviceData.duration
-        })
+      const { error } = await supabaseAdmin.from('services').insert({
+        business_id: businessId,
+        name: serviceData.name,
+        price: serviceData.price,
+        duration_minutes: serviceData.duration,
+      })
 
       if (error) throw error
       return NextResponse.json({ success: true })
@@ -50,7 +59,7 @@ export async function POST(req: Request) {
         .update({
           name: serviceData.name,
           price: serviceData.price,
-          duration_minutes: serviceData.duration
+          duration_minutes: serviceData.duration,
         })
         .eq('id', serviceId)
         .eq('business_id', businessId)
@@ -70,7 +79,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true })
     }
 
-    return NextResponse.json({ success: false, error: "Invalid action" })
+    return NextResponse.json({ success: false, error: 'Invalid action' })
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message })
   }
