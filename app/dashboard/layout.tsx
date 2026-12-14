@@ -2,6 +2,9 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { verifyBusinessToken } from '@/lib/auth'
 
+// Allow this segment to block for request-time cookie access
+export const instant = false
+
 export default async function DashboardLayout({
   children,
 }: {
