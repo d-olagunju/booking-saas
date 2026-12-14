@@ -1,16 +1,24 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
+import { verifyBusinessToken } from '@/lib/auth'
 
 export async function POST(req: Request) {
   try {
-    const { action, businessId, serviceData, serviceId } = await req.json()
+    const cookieStore = await cookies()
+    const businessId = verifyBusinessToken(cookieStore.get('business_session')?.value)
+
+    if (!businessId) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { action, serviceData, serviceId } = await req.json()
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
 
-    // FETCH SERVICES
     if (action === 'get') {
       const { data, error } = await supabaseAdmin
         .from('services')
@@ -22,7 +30,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, services: data })
     }
 
-    // ADD NEW SERVICE
     if (action === 'add') {
       const { error } = await supabaseAdmin
         .from('services')
@@ -37,7 +44,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true })
     }
 
-    // UPDATE EXISTING SERVICE
     if (action === 'update') {
       const { error } = await supabaseAdmin
         .from('services')
@@ -47,17 +53,18 @@ export async function POST(req: Request) {
           duration_minutes: serviceData.duration
         })
         .eq('id', serviceId)
+        .eq('business_id', businessId)
 
       if (error) throw error
       return NextResponse.json({ success: true })
     }
 
-    // DELETE SERVICE
     if (action === 'delete') {
       const { error } = await supabaseAdmin
         .from('services')
         .delete()
         .eq('id', serviceId)
+        .eq('business_id', businessId)
 
       if (error) throw error
       return NextResponse.json({ success: true })

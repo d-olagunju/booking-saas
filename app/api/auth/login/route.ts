@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
 import crypto from 'crypto'
+import { signBusinessId } from '@/lib/auth'
 
 const hashPassword = (password: string) => crypto.createHash('sha256').update(password).digest('hex')
 
@@ -26,6 +28,15 @@ export async function POST(req: Request) {
     if (business.password_hash !== hashPassword(password)) {
       return NextResponse.json({ success: false, error: "Invalid email or password." })
     }
+
+    const cookieStore = await cookies()
+    cookieStore.set('business_session', signBusinessId(business.id), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
+    })
 
     return NextResponse.json({ success: true, business: { id: business.id, name: business.name } })
   } catch (err: any) {

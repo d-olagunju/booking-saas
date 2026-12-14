@@ -24,14 +24,12 @@ export default function Dashboard() {
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   
-  // Add service form state
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [duration, setDuration] = useState('')
   const [isAdding, setIsAdding] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // Edit Service Modal state
   const [editingService, setEditingService] = useState<Service | null>(null)
   const [editName, setEditName] = useState('')
   const [editPrice, setEditPrice] = useState('')
@@ -39,52 +37,50 @@ export default function Dashboard() {
   const [isUpdating, setIsUpdating] = useState(false)
 
   useEffect(() => {
-    const id = localStorage.getItem('business_id')
-    const bName = localStorage.getItem('business_name')
-    const bSlug = localStorage.getItem('business_slug')
+    async function init() {
+      const res = await fetch('/api/auth/me')
+      if (!res.ok) {
+        router.push('/login')
+        return
+      }
+      const data = await res.json()
+      if (!data.success) {
+        router.push('/login')
+        return
+      }
 
-    if (!id || !bSlug) {
-      router.push('/login')
-      return
+      const biz = data.business
+      setBusinessId(biz.id)
+      setBusinessName(biz.name)
+      setBusinessSlug(biz.slug)
+      setIsTelegramConnected(!!biz.telegram_chat_id)
+
+      await Promise.all([fetchServices(), fetchBookings()])
+      setLoading(false)
     }
-
-    setBusinessId(id)
-    setBusinessName(bName || '')
-    setBusinessSlug(bSlug)
-    
-    fetchServices(id)
-    fetchBookings(id)
-    checkTelegramStatus(id)
+    init()
   }, [router])
 
-  async function checkTelegramStatus(id: string) {
-    const { supabase } = await import('@/lib/supabase')
-    const { data } = await supabase.from('businesses').select('telegram_chat_id').eq('id', id).single()
-    if (data?.telegram_chat_id) setIsTelegramConnected(true)
-  }
-
-  async function fetchServices(id: string) {
+  async function fetchServices() {
     try {
       const res = await fetch('/api/services', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get', businessId: id })
+        body: JSON.stringify({ action: 'get' })
       })
       const data = await res.json()
       if (data.success) setServices(data.services)
     } catch (err) {
       console.error(err)
-    } finally {
-      setLoading(false)
     }
   }
 
-  async function fetchBookings(id: string) {
+  async function fetchBookings() {
     try {
       const res = await fetch('/api/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get', businessId: id })
+        body: JSON.stringify({ action: 'get' })
       })
       const data = await res.json()
       if (data.success) setBookings(data.bookings)
@@ -103,7 +99,6 @@ export default function Dashboard() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
         action: 'add', 
-        businessId,
         serviceData: { name, price: Number(price), duration: Number(duration) }
       })
     })
@@ -111,7 +106,7 @@ export default function Dashboard() {
 
     if (data.success) {
       setName(''); setPrice(''); setDuration('')
-      fetchServices(businessId)
+      fetchServices()
     } else {
       alert(data.error)
     }
@@ -139,7 +134,6 @@ export default function Dashboard() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
         action: 'update', 
-        businessId,
         serviceId: editingService.id,
         serviceData: { name: editName, price: Number(editPrice), duration: Number(editDuration) }
       })
@@ -148,7 +142,7 @@ export default function Dashboard() {
 
     if (data.success) {
       closeEditModal()
-      fetchServices(businessId)
+      fetchServices()
     } else {
       alert(data.error)
     }
@@ -157,21 +151,19 @@ export default function Dashboard() {
 
   async function handleDeleteService(serviceId: string) {
     if (!confirm("Are you sure you want to delete this service? This cannot be undone.")) return
-    if (!businessId) return
 
     const res = await fetch('/api/services', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete', businessId, serviceId })
+      body: JSON.stringify({ action: 'delete', serviceId })
     })
     const data = await res.json()
 
-    if (data.success) fetchServices(businessId)
+    if (data.success) fetchServices()
     else alert(data.error)
   }
 
   async function updateBookingStatus(bookingId: string, newStatus: string) {
-    if (!businessId) return
     setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b))
     await fetch('/api/bookings', {
       method: 'POST',
@@ -187,10 +179,8 @@ export default function Dashboard() {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  function handleLogout() {
-    localStorage.removeItem('business_id')
-    localStorage.removeItem('business_name')
-    localStorage.removeItem('business_slug')
+  async function handleLogout() {
+    await fetch('/api/auth/logout', { method: 'POST' })
     router.push('/login')
   }
 
@@ -215,7 +205,6 @@ export default function Dashboard() {
 
       <div className="max-w-6xl mx-auto p-6 md:p-10">
         
-        {/* REMINDERS WIDGET */}
         {todaysReminders.length > 0 && (
           <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-6 md:p-8 mb-10 shadow-lg">
             <h2 className="text-xl font-bold text-amber-400 mb-4 flex items-center gap-2">
@@ -248,7 +237,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* BOOKINGS SECTION */}
         <div className="mb-12">
           <h2 className="text-xl font-bold mb-4">Recent Bookings</h2>
           <div className="bg-[#111111] border border-zinc-800 rounded-2xl overflow-hidden shadow-xl overflow-x-auto">
@@ -312,9 +300,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* SERVICES SECTION */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-          
           <div className="lg:col-span-1">
             <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 sticky top-24">
               <h2 className="text-lg font-bold mb-4">Add a Service</h2>
@@ -378,7 +364,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* SETTINGS SECTION */}
         <div>
           <h2 className="text-xl font-bold mb-4">Notifications Settings</h2>
           <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 md:p-8 shadow-xl">
@@ -409,7 +394,6 @@ export default function Dashboard() {
 
       </div>
 
-      {/* EDIT SERVICE MODAL */}
       {editingService && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-[#111111] border border-zinc-700 rounded-2xl p-6 md:p-8 w-full max-w-md shadow-2xl">
