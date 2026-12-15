@@ -56,6 +56,34 @@ export default function MasterPanel() {
     fetchBusinesses()
   }
 
+  async function resetPassword(business: Business) {
+    if (!confirm(`Generate a temporary password for ${business.name}?`)) return
+
+    const res = await fetch('/api/super-admin/businesses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'reset_password',
+        businessId: business.id,
+      }),
+    })
+
+    const data = await res.json()
+
+    if (!data.success) {
+      alert(data.error || 'Failed to reset password')
+      return
+    }
+
+    try {
+      await navigator.clipboard.writeText(data.tempPassword)
+    } catch {}
+
+    alert(
+      `Temporary password for ${business.name}:\n\n${data.tempPassword}\n\nCopy this and send it to the business owner. They can log in with it now.`
+    )
+  }
+
   async function handleLogout() {
     await fetch('/api/auth/super-admin/logout', { method: 'POST' })
     window.location.href = '/master-login'
@@ -112,7 +140,7 @@ export default function MasterPanel() {
         </div>
 
         <div className="bg-[#111111] border border-zinc-800 rounded-2xl overflow-hidden shadow-xl overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[900px]">
+          <table className="w-full text-left border-collapse min-w-[1000px]">
             <thead className="bg-[#0d1117] border-b border-zinc-800">
               <tr>
                 <th className="p-4 text-sm font-semibold text-zinc-400">Business</th>
@@ -121,7 +149,7 @@ export default function MasterPanel() {
                 <th className="p-4 text-sm font-semibold text-zinc-400 text-center">Services</th>
                 <th className="p-4 text-sm font-semibold text-zinc-400 text-center">Bookings</th>
                 <th className="p-4 text-sm font-semibold text-zinc-400 text-center">Status</th>
-                <th className="p-4 text-sm font-semibold text-zinc-400 text-center">Action</th>
+                <th className="p-4 text-sm font-semibold text-zinc-400 text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -154,7 +182,7 @@ export default function MasterPanel() {
                       </span>
                     </td>
                     <td className="p-4 text-center">
-                      <div className="flex justify-center gap-2">
+                      <div className="flex flex-wrap justify-center gap-2">
                         <a
                           href={`/b/${b.slug}`}
                           target="_blank"
@@ -162,6 +190,14 @@ export default function MasterPanel() {
                         >
                           View Page
                         </a>
+
+                        <button
+                          onClick={() => resetPassword(b)}
+                          className="text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1 rounded hover:bg-amber-500 hover:text-white transition-colors font-bold"
+                        >
+                          Reset Password
+                        </button>
+
                         <button
                           onClick={() => toggleStatus(b)}
                           className={`text-xs px-3 py-1 rounded font-bold transition-colors ${

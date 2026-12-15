@@ -1,7 +1,20 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createClient } from '@supabase/supabase-js'
+import crypto from 'crypto'
 import { verifySuperAdminToken } from '@/lib/auth'
+
+const hashPassword = (password: string) =>
+  crypto.createHash('sha256').update(password).digest('hex')
+
+function generateTempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+  let out = ''
+  for (let i = 0; i < 10; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return `RB-${out}`
+}
 
 export async function GET() {
   try {
@@ -58,16 +71,42 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { businessId, status } = await req.json()
-
-    if (!['active', 'suspended'].includes(status)) {
-      return NextResponse.json({ success: false, error: 'Invalid status' }, { status: 400 })
-    }
+    const body = await req.json()
+    const { action, businessId, status, newPassword } = body
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
+
+    // PASSWORD RESET
+    if (action === 'reset_password') {
+      if (!businessId) {
+        return NextResponse.json({ success: false, error: 'Missing businessId' }, { status: 400 })
+      }
+
+      const tempPassword = newPassword?.trim() || generateTempPassword()
+
+      const { data: business, error } = await supabaseAdmin
+        .from('businesses')
+        .update({ password_hash: hashPassword(tempPassword) })
+        .eq('id', businessId)
+        .select('id, name')
+        .single()
+
+      if (error) throw error
+
+      return NextResponse.json({
+        success: true,
+        tempPassword,
+        business,
+      })
+    }
+
+    // STATUS TOGGLE
+    if (!['active', 'suspended'].includes(status)) {
+      return NextResponse.json({ success: false, error: 'Invalid status' }, { status: 400 })
+    }
 
     const { error } = await supabaseAdmin
       .from('businesses')
