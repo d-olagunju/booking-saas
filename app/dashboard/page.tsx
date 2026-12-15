@@ -37,13 +37,20 @@ export default function Dashboard() {
   const [editDuration, setEditDuration] = useState('')
   const [isUpdating, setIsUpdating] = useState(false)
 
-  // Change password
+  // Password
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordMsg, setPasswordMsg] = useState('')
   const [passwordErr, setPasswordErr] = useState('')
   const [isChangingPassword, setIsChangingPassword] = useState(false)
+
+  // Working hours
+  const [workStartTime, setWorkStartTime] = useState('09:00')
+  const [workEndTime, setWorkEndTime] = useState('17:00')
+  const [isSavingHours, setIsSavingHours] = useState(false)
+  const [hoursMsg, setHoursMsg] = useState('')
+  const [hoursErr, setHoursErr] = useState('')
 
   useEffect(() => {
     async function init() {
@@ -63,6 +70,8 @@ export default function Dashboard() {
       setBusinessName(biz.name)
       setBusinessSlug(biz.slug)
       setIsTelegramConnected(!!biz.telegram_chat_id)
+      setWorkStartTime(biz.work_start_time || '09:00')
+      setWorkEndTime(biz.work_end_time || '17:00')
 
       await Promise.all([fetchServices(), fetchBookings()])
       setLoading(false)
@@ -233,6 +242,32 @@ export default function Dashboard() {
       setPasswordErr('Network error. Try again.')
     } finally {
       setIsChangingPassword(false)
+    }
+  }
+
+  async function handleSaveHours(e: React.FormEvent) {
+    e.preventDefault()
+    setHoursErr('')
+    setHoursMsg('')
+    setIsSavingHours(true)
+
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workStartTime, workEndTime }),
+      })
+      const data = await res.json()
+
+      if (data.success) {
+        setHoursMsg('Working hours updated.')
+      } else {
+        setHoursErr(data.error || 'Failed to update hours')
+      }
+    } catch (err) {
+      setHoursErr('Network error. Try again.')
+    } finally {
+      setIsSavingHours(false)
     }
   }
 
@@ -527,6 +562,72 @@ export default function Dashboard() {
         </div>
 
         <div className="mb-12">
+          <h2 className="text-xl font-bold mb-4">Business Hours</h2>
+          <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 md:p-8 shadow-xl max-w-2xl">
+            <p className="text-zinc-400 text-sm mb-6">
+              Customers can only book within these hours. A service must finish by closing time.
+            </p>
+
+            {hoursErr && (
+              <div className="bg-rose-500/10 text-rose-400 border border-rose-500/20 p-3 rounded-lg mb-4 text-sm font-medium">
+                {hoursErr}
+              </div>
+            )}
+
+            {hoursMsg && (
+              <div className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 p-3 rounded-lg mb-4 text-sm font-medium">
+                {hoursMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveHours} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold text-zinc-400 mb-1">
+                    Opening Time
+                  </label>
+                  <input
+                    required
+                    type="time"
+                    value={workStartTime}
+                    onChange={(e) => {
+                      setWorkStartTime(e.target.value)
+                      setHoursErr('')
+                      setHoursMsg('')
+                    }}
+                    className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-zinc-400 mb-1">
+                    Closing Time
+                  </label>
+                  <input
+                    required
+                    type="time"
+                    value={workEndTime}
+                    onChange={(e) => {
+                      setWorkEndTime(e.target.value)
+                      setHoursErr('')
+                      setHoursMsg('')
+                    }}
+                    className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <button
+                disabled={isSavingHours}
+                type="submit"
+                className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-6 py-3 rounded-lg transition-colors"
+              >
+                {isSavingHours ? 'Saving...' : 'Save Hours'}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="mb-12">
           <h2 className="text-xl font-bold mb-4">Notifications Settings</h2>
           <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 md:p-8 shadow-xl">
             <div className="max-w-2xl flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -555,7 +656,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* SECURITY SECTION */}
         <div>
           <h2 className="text-xl font-bold mb-4">Account Security</h2>
           <div className="bg-[#111111] border border-zinc-800 rounded-2xl p-6 md:p-8 shadow-xl max-w-2xl">

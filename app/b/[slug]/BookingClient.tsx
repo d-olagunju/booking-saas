@@ -3,7 +3,28 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 
 type Service = { id: string; name: string; price: number; duration_minutes: number }
-type Business = { id: string; name: string; slug: string; status: string }
+type Business = {
+  id: string
+  name: string
+  slug: string
+  status: string
+  work_start_time?: string
+  work_end_time?: string
+}
+
+function pad(n: number) {
+  return String(n).padStart(2, '0')
+}
+
+function getLocalToday() {
+  const d = new Date()
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function getLocalNowTime() {
+  const d = new Date()
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 export default function BookingClient() {
   const params = useParams()
@@ -69,6 +90,7 @@ export default function BookingClient() {
           date,
           time,
           serviceName: selectedService.name,
+          tzOffset: new Date().getTimezoneOffset(),
         }),
       })
       const data = await res.json()
@@ -147,6 +169,10 @@ export default function BookingClient() {
     )
   }
 
+  const localToday = getLocalToday()
+  const localNowTime = getLocalNowTime()
+  const timeMin = date === localToday ? localNowTime : undefined
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] py-12 px-4 text-white">
       <div className="max-w-5xl mx-auto">
@@ -157,6 +183,11 @@ export default function BookingClient() {
           <p className="text-zinc-400 text-lg">
             Select a service below to book your appointment.
           </p>
+          {business?.work_start_time && business?.work_end_time && (
+            <p className="text-zinc-500 text-sm mt-2">
+              Open daily from {business.work_start_time} to {business.work_end_time}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -245,6 +276,7 @@ export default function BookingClient() {
                     <input
                       required
                       type="date"
+                      min={localToday}
                       value={date}
                       onChange={(e) => {
                         setDate(e.target.value)
@@ -260,6 +292,7 @@ export default function BookingClient() {
                     <input
                       required
                       type="time"
+                      min={timeMin}
                       value={time}
                       onChange={(e) => {
                         setTime(e.target.value)

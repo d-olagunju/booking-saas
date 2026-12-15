@@ -15,7 +15,7 @@ export async function GET(
 
     const { data: business, error } = await supabaseAdmin
       .from('businesses')
-      .select('id, name, slug, status')
+      .select('id, name, slug, status, work_start_time, work_end_time')
       .eq('slug', slug)
       .single()
 
