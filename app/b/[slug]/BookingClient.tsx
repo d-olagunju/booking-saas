@@ -23,6 +23,7 @@ export default function BookingClient() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
   const [bookingId, setBookingId] = useState('')
+  const [bookingError, setBookingError] = useState('')
 
   useEffect(() => {
     async function fetchBusinessData() {
@@ -53,6 +54,7 @@ export default function BookingClient() {
   async function handleBooking(e: React.FormEvent) {
     e.preventDefault()
     if (!selectedService || !business) return
+    setBookingError('')
     setIsSubmitting(true)
 
     try {
@@ -75,10 +77,10 @@ export default function BookingClient() {
         setBookingId(data.bookingId)
         setSuccess(true)
       } else {
-        alert('Something went wrong: ' + data.error)
+        setBookingError(data.error || 'Something went wrong. Please try again.')
       }
     } catch (err: any) {
-      alert('Network error: ' + err.message)
+      setBookingError('Network error. Please try again.')
     } finally {
       setIsSubmitting(false)
     }
@@ -134,6 +136,7 @@ export default function BookingClient() {
             setDate('')
             setTime('')
             setBookingId('')
+            setBookingError('')
             window.location.reload()
           }}
           className="text-zinc-400 hover:text-white underline text-sm"
@@ -167,7 +170,10 @@ export default function BookingClient() {
               services.map((service) => (
                 <div
                   key={service.id}
-                  onClick={() => setSelectedService(service)}
+                  onClick={() => {
+                    setSelectedService(service)
+                    setBookingError('')
+                  }}
                   className={`p-5 rounded-2xl border-2 cursor-pointer transition-all duration-200 ${
                     selectedService?.id === service.id
                       ? 'border-indigo-500 bg-indigo-500/10 shadow-[0_0_20px_rgba(99,102,241,0.2)]'
@@ -240,7 +246,10 @@ export default function BookingClient() {
                       required
                       type="date"
                       value={date}
-                      onChange={(e) => setDate(e.target.value)}
+                      onChange={(e) => {
+                        setDate(e.target.value)
+                        setBookingError('')
+                      }}
                       className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500 transition-colors"
                     />
                   </div>
@@ -252,16 +261,25 @@ export default function BookingClient() {
                       required
                       type="time"
                       value={time}
-                      onChange={(e) => setTime(e.target.value)}
+                      onChange={(e) => {
+                        setTime(e.target.value)
+                        setBookingError('')
+                      }}
                       className="w-full bg-[#0a0a0a] border border-zinc-700 p-3 rounded-lg text-white focus:outline-none focus:border-indigo-500 transition-colors"
                     />
                   </div>
                 </div>
 
+                {bookingError && (
+                  <div className="bg-rose-500/10 text-rose-400 border border-rose-500/20 p-3 rounded-lg text-sm font-medium">
+                    {bookingError}
+                  </div>
+                )}
+
                 <button
                   disabled={isSubmitting}
                   type="submit"
-                  className="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-500 transition-colors mt-4 shadow-lg shadow-indigo-500/25"
+                  className="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-500 transition-colors mt-4 shadow-lg shadow-indigo-500/25 disabled:opacity-60"
                 >
                   {isSubmitting ? 'Requesting...' : 'Request Booking'}
                 </button>

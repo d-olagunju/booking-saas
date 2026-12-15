@@ -1,10 +1,28 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
+function timeToMinutes(time: string): number {
+  const [h, m] = time.split(':').map(Number)
+  return h * 60 + m
+}
+
+function minutesToTime(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
 export async function POST(req: Request) {
   try {
     const { businessId, serviceId, name, phone, date, time, serviceName } =
       await req.json()
+
+    if (!businessId || !serviceId || !name || !phone || !date || !time) {
+      return NextResponse.json(
+        { success: false, error: 'Missing required fields.' },
+        { status: 400 }
+      )
+    }
 
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,10 +50,10 @@ export async function POST(req: Request) {
       )
     }
 
-    // Validate service belongs to this business
+    // Validate service and get duration
     const { data: service } = await supabaseAdmin
       .from('services')
-      .select('id, name')
+      .select('id, name, duration_minutes')
       .eq('id', serviceId)
       .eq('business_id', businessId)
       .single()
@@ -47,6 +65,38 @@ export async function POST(req: Request) {
       )
     }
 
+    // Overlap check against active bookings on the same date
+    const { data: existingBookings } = await supabaseAdmin
+      .from('bookings')
+      .select('id, booking_time, services(duration_minutes)')
+      .eq('business_id', businessId)
+      .eq('booking_date', date)
+      .in('status', ['pending', 'confirmed'])
+
+    const requestedStart = timeToMinutes(time)
+    const requestedEnd =
+      requestedStart + (service.duration_minutes || 30)
+
+    for (const b of existingBookings || []) {
+      const bStart = timeToMinutes(b.booking_time)
+      const bDuration = (b as any).services?.duration_minutes || 30
+      const bEnd = bStart + bDuration
+
+      // Overlap: new starts before existing ends AND new ends after existing starts
+      if (requestedStart < bEnd && requestedEnd > bStart) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `That time overlaps with an existing booking (${b.booking_time} – ${minutesToTime(
+              bEnd
+            )}). Please choose another time.`,
+          },
+          { status: 409 }
+        )
+      }
+    }
+
+    // Insert booking (unique partial index also guards exact duplicates)
     const { data: booking, error } = await supabaseAdmin
       .from('bookings')
       .insert({
@@ -60,10 +110,25 @@ export async function POST(req: Request) {
       .select()
       .single()
 
-    if (error) throw error
+    if (error) {
+      if ((error as any).code === '23505') {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'That time slot was just booked. Please choose another time.',
+          },
+          { status: 409 }
+        )
+      }
+      throw error
+    }
 
+    // Telegram notification
     if (business.telegram_chat_id && process.env.TELEGRAM_BOT_TOKEN) {
-      const message = `📅 *New Booking Request!*\n\n👤 *Name:* ${name}\n📞 *Phone:* ${phone}\n✂️ *Service:* ${service.name || serviceName}\n⏰ *Time:* ${date} at ${time}`
+      const message = `📅 *New Booking Request!*\n\n👤 *Name:* ${name}\n📞 *Phone:* ${phone}\n✂️ *Service:* ${
+        service.name || serviceName
+      }\n⏰ *Time:* ${date} at ${time}`
 
       await fetch(
         `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,
