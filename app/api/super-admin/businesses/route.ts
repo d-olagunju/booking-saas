@@ -32,7 +32,7 @@ export async function GET() {
 
     const { data: businesses, error } = await supabaseAdmin
       .from('businesses')
-      .select('id, name, slug, email, status, created_at')
+      .select('id, name, slug, email, status, created_at, telegram_chat_id')
       .order('created_at', { ascending: false })
 
     if (error) throw error
@@ -52,6 +52,7 @@ export async function GET() {
 
     const list = (businesses || []).map((b) => ({
       ...b,
+      telegram_connected: !!b.telegram_chat_id,
       services_count: serviceCounts[b.id] || 0,
       bookings_count: bookingCounts[b.id] || 0,
     }))
@@ -74,6 +75,10 @@ export async function POST(req: Request) {
     const body = await req.json()
     const { action, businessId, status, newPassword } = body
 
+    if (!businessId) {
+      return NextResponse.json({ success: false, error: 'Missing businessId' }, { status: 400 })
+    }
+
     const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -81,10 +86,6 @@ export async function POST(req: Request) {
 
     // PASSWORD RESET
     if (action === 'reset_password') {
-      if (!businessId) {
-        return NextResponse.json({ success: false, error: 'Missing businessId' }, { status: 400 })
-      }
-
       const tempPassword = newPassword?.trim() || generateTempPassword()
 
       const { data: business, error } = await supabaseAdmin
@@ -101,6 +102,54 @@ export async function POST(req: Request) {
         tempPassword,
         business,
       })
+    }
+
+    // RESET TELEGRAM CONNECTION
+    if (action === 'reset_telegram') {
+      const { error } = await supabaseAdmin
+        .from('businesses')
+        .update({ telegram_chat_id: null })
+        .eq('id', businessId)
+
+      if (error) throw error
+      return NextResponse.json({ success: true })
+    }
+
+    // DELETE BUSINESS + CHILD DATA
+    if (action === 'delete_business') {
+      const { data: business, error: findError } = await supabaseAdmin
+        .from('businesses')
+        .select('id, name')
+        .eq('id', businessId)
+        .single()
+
+      if (findError || !business) {
+        return NextResponse.json(
+          { success: false, error: 'Business not found' },
+          { status: 404 }
+        )
+      }
+
+      // Delete child rows first to avoid FK constraint issues
+      const { error: bookingsErr } = await supabaseAdmin
+        .from('bookings')
+        .delete()
+        .eq('business_id', businessId)
+      if (bookingsErr) throw bookingsErr
+
+      const { error: servicesErr } = await supabaseAdmin
+        .from('services')
+        .delete()
+        .eq('business_id', businessId)
+      if (servicesErr) throw servicesErr
+
+      const { error: bizErr } = await supabaseAdmin
+        .from('businesses')
+        .delete()
+        .eq('id', businessId)
+      if (bizErr) throw bizErr
+
+      return NextResponse.json({ success: true })
     }
 
     // STATUS TOGGLE
